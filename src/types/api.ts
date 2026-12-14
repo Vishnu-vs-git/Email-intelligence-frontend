@@ -224,13 +224,38 @@ export interface DocumentStatusRecord {
   }>;
 }
 
+export interface NarrativeBlock {
+  role?: string;
+  text?: string;
+  bbox?: number[];
+  confidence?: number;
+}
+
+export interface ExtractedTableCell {
+  text?: string | null;
+  status?: string;
+  confidence?: number;
+  is_dash?: boolean;
+  is_missing?: boolean;
+  source?: string;
+}
+
+export interface ExtractedTableNote {
+  text?: string;
+  original_text?: string;
+  note_type?: string;
+  status?: string;
+  ocr_confidence?: number;
+  needs_review?: boolean;
+}
+
 export interface ExtractedTableRowRecord {
   id: string;
   rowNumber: number;
   yCoord: number;
   description: string;
-  notes: unknown;
-  cells: Record<string, { text?: string | null; status?: string; confidence?: number }>;
+  notes: ExtractedTableNote[] | null;
+  cells: Record<string, ExtractedTableCell>;
   unassignedTokens: unknown;
   validationStatus: string;
   validationIssues: unknown;
@@ -242,7 +267,11 @@ export interface ExtractedTableRecord {
   pageNumber: number;
   numColumns: number;
   headerLines: string[] | null;
-  summary: Record<string, unknown> | null;
+  summary: {
+    table_type?: string;
+    column_labels?: string[];
+    [key: string]: unknown;
+  } | null;
   extractionMethod: string;
   rows: ExtractedTableRowRecord[];
 }
@@ -280,7 +309,19 @@ export interface DocumentPageFullRecord {
   extractionMethod: string | null;
   extractionConfidence: number | null;
   extractionStatus: string;
-  structuredContent: Record<string, unknown> | null;
+  width?: number | null;
+  height?: number | null;
+  rotation?: number | null;
+  structuredContent: {
+    narrative?: {
+      extraction_method?: string;
+      average_confidence?: number;
+      blocks?: NarrativeBlock[];
+      headings?: NarrativeBlock[];
+    } | null;
+    inspection?: Record<string, unknown> | null;
+    routing?: Record<string, unknown> | null;
+  } | null;
 }
 
 export interface DocumentExtractionRecord {
