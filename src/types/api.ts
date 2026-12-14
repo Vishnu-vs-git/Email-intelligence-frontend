@@ -387,7 +387,7 @@ export interface QuestionAnsweringResult {
   insufficientEvidence: boolean;
   generationUnavailable?: boolean;
   rerankingStrategy: "gemini" | "fallback";
-  answerProvider?: "gemini" | "ollama_fallback" | "unavailable";
+  answerProvider?: "ollama" | "gemini" | "ollama_fallback" | "unavailable";
   sources: ContextSource[];
   verificationErrors: string[];
   verifiedCalculations: VerifiedCalculation[];
