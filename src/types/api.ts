@@ -358,8 +358,11 @@ export interface VerifiedCalculation {
   operation: string;
   sourceIds: string[];
   formattedResult: string;
+  currency?: string | null;
+  unit?: string | null;
   period: string | null;
   entity: string | null;
+  isDerived?: boolean;
   operands: Array<{
     sourceId: string;
     rowLabel: string;
