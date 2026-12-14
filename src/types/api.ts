@@ -83,6 +83,62 @@ export interface EmailDetailRecord extends EmailListItem {
   scanResult: string | null;
 }
 
+export interface EmlUploadResult {
+  id: string;
+  uploadOccurrenceId: string;
+  batchId: string | null;
+  originalName: string;
+  fileSize: number;
+  fileHash: string;
+  deduplicated: boolean;
+  scanStatus: "CLEAN" | "INFECTED" | "ERROR" | "PENDING" | "SCANNING";
+  status: string;
+}
+
+export interface MultiEmlBatchItemOutcome {
+  originalName: string;
+  success: boolean;
+  result?: EmlUploadResult;
+  error?: string;
+}
+
+export interface MultiEmlBatchUploadResult {
+  batchId: string;
+  totalSubmitted: number;
+  succeededCount: number;
+  failedCount: number;
+  deduplicatedCount: number;
+  items: MultiEmlBatchItemOutcome[];
+  queuedJobs?: Array<{
+    emailId: string;
+    jobId?: string;
+    idempotencyKey: string;
+  }>;
+}
+
+export interface UploadEmlBatchOutcome {
+  httpStatus: number;
+  success: boolean;
+  message: string;
+  batch: MultiEmlBatchUploadResult;
+}
+
+export interface ProcessEmailResult {
+  mode: "bullmq" | "synchronous";
+  jobId?: string;
+  idempotencyKey?: string;
+  emailId?: string;
+  status?: string;
+  partialFailureCount?: number;
+}
+
+export interface DeleteEmailResult {
+  emailId: string;
+  deletedEmail: boolean;
+  retainedDocumentIds: string[];
+  deletedOrphanDocumentIds: string[];
+}
+
 export interface DocumentListItem {
   id: string;
   originalName: string;
