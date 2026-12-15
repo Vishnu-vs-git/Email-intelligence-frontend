@@ -4,22 +4,25 @@ import type { HealthStatus } from "../types/api.ts";
 export class ApiClientError extends Error {
   readonly status?: number;
   readonly fieldErrors?: Record<string, string[] | undefined>;
+  readonly isCanceled?: boolean;
 
   constructor(
     message: string,
     status?: number,
-    fieldErrors?: Record<string, string[] | undefined>
+    fieldErrors?: Record<string, string[] | undefined>,
+    isCanceled?: boolean
   ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.isCanceled = isCanceled;
   }
 }
 
 /**
  * Authentication-free Axios instance targeting the backend via `/api`
- * (proxied to localhost:3000 in Vite dev). No token storage or auth headers.
+ * (proxied to localhost:5000 in Vite dev). No token storage or auth headers.
  */
 export const apiClient = axios.create({
   baseURL: "/api",
@@ -29,6 +32,10 @@ export const apiClient = axios.create({
 export function normalizeApiError(error: unknown): ApiClientError {
   if (error instanceof ApiClientError) {
     return error;
+  }
+
+  if (axios.isCancel(error)) {
+    return new ApiClientError("Request canceled by user.", 499, undefined, true);
   }
 
   if (axios.isAxiosError(error)) {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   Trash2,
   User,
+  XCircle,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { EmptyState } from "../../components/EmptyState.tsx";
@@ -59,6 +60,7 @@ function formatHttpErrorHeading(status?: number): string {
   if (status === 400) return "Validation Error (HTTP 400)";
   if (status === 403) return "Access Denied (HTTP 403)";
   if (status === 429) return "Gemini Quota Exceeded (HTTP 429)";
+  if (status === 499) return "Request Canceled";
   if (status === 503) return "Retrieval / Service Unavailable (HTTP 503)";
   return "Request Failed";
 }
@@ -70,11 +72,16 @@ export function DocumentChatPage() {
   const [selectedDocumentId, setSelectedDocumentId] = useState("");
   const [contentType, setContentType] = useState<ContentTypeFilter>("");
   const [pageFilterInput, setPageFilterInput] = useState("");
-  const [maxContextChunks, setMaxContextChunks] = useState(5);
+  const [maxContextChunks, setMaxContextChunks] = useState(3);
   const [formValidationError, setFormValidationError] = useState<string | null>(
     null
   );
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Synchronous ref guards prevent rapid double-clicks on Send or Retry from overlapping.
+  const inFlightLockRef = useRef(false);
+  const activeAbortControllerRef = useRef<AbortController | null>(null);
 
   const docsQuery = useQuery({
     queryKey: ["documents"],
@@ -88,8 +95,14 @@ export function DocumentChatPage() {
   });
 
   const askMutation = useMutation({
-    mutationFn: ({ payload }: { turnId: string; payload: AskQuestionRequest }) =>
-      askQuestion(payload),
+    mutationFn: ({
+      payload,
+      signal,
+    }: {
+      turnId: string;
+      payload: AskQuestionRequest;
+      signal: AbortSignal;
+    }) => askQuestion(payload, { signal }),
     onSuccess: (data, variables) => {
       setTurns((prev) =>
         prev.map((t) =>
@@ -121,12 +134,41 @@ export function DocumentChatPage() {
         )
       );
     },
+    onSettled: () => {
+      inFlightLockRef.current = false;
+      activeAbortControllerRef.current = null;
+      setElapsedSeconds(0);
+    },
   });
+
+  useEffect(() => {
+    if (!askMutation.isPending) {
+      return;
+    }
+    const startMs = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startMs) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [askMutation.isPending]);
+
+  useEffect(() => {
+    return () => {
+      activeAbortControllerRef.current?.abort();
+    };
+  }, []);
 
   const effectiveDocumentId = routeDocumentId ?? (selectedDocumentId || undefined);
   const documents = docsQuery.data ?? [];
 
+  const cancelActiveRequest = () => {
+    activeAbortControllerRef.current?.abort();
+  };
+
   const submitQuestion = (rawQuestion: string) => {
+    if (askMutation.isPending || inFlightLockRef.current) {
+      return;
+    }
     setFormValidationError(null);
     const trimmed = rawQuestion.trim();
     if (!trimmed) {
@@ -156,6 +198,10 @@ export function DocumentChatPage() {
       maxContextChunks,
     };
 
+    const controller = new AbortController();
+    inFlightLockRef.current = true;
+    activeAbortControllerRef.current = controller;
+
     const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setTurns((prev) => [
       ...prev,
@@ -168,17 +214,24 @@ export function DocumentChatPage() {
       },
     ]);
     setQuestionInput("");
-    askMutation.mutate({ turnId, payload });
+    askMutation.mutate({ turnId, payload, signal: controller.signal });
   };
 
   const retryTurn = (turn: ChatTurn) => {
-    if (askMutation.isPending) return;
+    if (askMutation.isPending || inFlightLockRef.current) return;
+    const controller = new AbortController();
+    inFlightLockRef.current = true;
+    activeAbortControllerRef.current = controller;
     setTurns((prev) =>
       prev.map((t) =>
         t.id === turn.id ? { ...t, status: "pending", error: undefined } : t
       )
     );
-    askMutation.mutate({ turnId: turn.id, payload: turn.requestPayload });
+    askMutation.mutate({
+      turnId: turn.id,
+      payload: turn.requestPayload,
+      signal: controller.signal,
+    });
   };
 
   const handleFormSubmit = (e: FormEvent) => {
@@ -396,9 +449,21 @@ export function DocumentChatPage() {
               <div className="rounded-xl border border-slate-200 bg-white p-5">
                 {turn.status === "pending" ? (
                   <div className="space-y-2.5">
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                      <Bot className="h-4 w-4 animate-pulse" />
-                      <span>Retrieving evidence, running verification...</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-600">
+                      <div className="flex items-center gap-2">
+                        <Bot className="h-4 w-4 animate-pulse text-slate-700" />
+                        <span>
+                          Retrieving evidence, reranking, and running local Qwen 3.5 CPU inference + verification ({elapsedSeconds}s elapsed — complex multi-table queries may take 2–5 minutes)...
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={cancelActiveRequest}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Cancel</span>
+                      </button>
                     </div>
                     <div className="h-4 w-3/4 animate-pulse rounded bg-slate-200" />
                     <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />

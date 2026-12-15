@@ -386,7 +386,7 @@ export interface QuestionAnsweringResult {
   isCitationValid: boolean;
   insufficientEvidence: boolean;
   generationUnavailable?: boolean;
-  rerankingStrategy: "gemini" | "fallback";
+  rerankingStrategy: "fastembed" | "gemini" | "fallback";
   answerProvider?: "ollama" | "gemini" | "ollama_fallback" | "unavailable";
   sources: ContextSource[];
   verificationErrors: string[];
